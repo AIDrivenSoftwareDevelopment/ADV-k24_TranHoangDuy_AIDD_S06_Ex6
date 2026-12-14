@@ -54,4 +54,32 @@ function handleCompleteTask(req, res, params) {
   sendJson(res, 200, task);
 }
 
-module.exports = { handleListTasks, handleGetTask, handleCreateTask, handleCompleteTask };
+// Ngày hôm nay dạng YYYY-MM-DD.
+function getToday() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+// Số ngày từ ngày a đến ngày b.
+function diffDays(a, b) {
+  return Math.round((new Date(b) - new Date(a)) / (1000 * 60 * 60 * 24));
+}
+
+// Việc chưa xong đến hạn trong days ngày tới (mặc định 7), gần hạn nhất trước.
+function getUpcomingTasks(req, res, params, query) {
+  let days = 7;
+  if (query.has('days')) {
+    days = Number(query.get('days'));
+    if (!Number.isInteger(days) || days < 1 || days > 30) {
+      return sendError(res, 400, 'INVALID_QUERY', 'Tham số days là số nguyên từ 1 đến 30.');
+    }
+  }
+  const today = getToday();
+  const upcoming = readTasks()
+    .filter(t => !t.done && t.due_date !== null)
+    .map(t => ({ ...t, daysLeft: diffDays(today, t.due_date) }))
+    .filter(t => t.daysLeft >= 0 && t.daysLeft <= days)
+    .sort((a, b) => a.daysLeft - b.daysLeft || a.id - b.id);
+  sendJson(res, 200, upcoming);
+}
+
+module.exports = { handleListTasks, handleGetTask, handleCreateTask, handleCompleteTask, getUpcomingTasks };
