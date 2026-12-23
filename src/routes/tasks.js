@@ -1,7 +1,7 @@
 // Các route của việc: xem danh sách, xem một việc, thêm việc, đánh dấu xong.
 const { sendJson, sendError, readJsonBody } = require('../utils/http');
 const { parseId, cleanTitle, parseFlag } = require('../utils/input');
-const { isValidDate } = require('../utils/date');
+const { isValidDate, todayLocal, daysBetween } = require('../utils/date');
 const { readTasks, writeTasks, readMembers, findTask } = require('../store');
 
 function handleListTasks(req, res, params, query) {
@@ -54,32 +54,26 @@ function handleCompleteTask(req, res, params) {
   sendJson(res, 200, task);
 }
 
-// Ngày hôm nay dạng YYYY-MM-DD.
-function getToday() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-// Số ngày từ ngày a đến ngày b.
-function diffDays(a, b) {
-  return Math.round((new Date(b) - new Date(a)) / (1000 * 60 * 60 * 24));
-}
-
 // Việc chưa xong đến hạn trong days ngày tới (mặc định 7), gần hạn nhất trước.
-function getUpcomingTasks(req, res, params, query) {
+function handleListUpcomingTasks(req, res, params, query) {
   let days = 7;
   if (query.has('days')) {
-    days = Number(query.get('days'));
+    const raw = query.get('days');
+    if (!/^\d+$/.test(raw)) {
+      return sendError(res, 400, 'INVALID_QUERY', 'Tham số days là số nguyên từ 1 đến 30.');
+    }
+    days = Number(raw);
     if (!Number.isInteger(days) || days < 1 || days > 30) {
       return sendError(res, 400, 'INVALID_QUERY', 'Tham số days là số nguyên từ 1 đến 30.');
     }
   }
-  const today = getToday();
+  const today = todayLocal();
   const upcoming = readTasks()
     .filter(t => !t.done && t.due_date !== null)
-    .map(t => ({ ...t, daysLeft: diffDays(today, t.due_date) }))
-    .filter(t => t.daysLeft >= 0 && t.daysLeft <= days)
-    .sort((a, b) => a.daysLeft - b.daysLeft || a.id - b.id);
+    .map(t => ({ ...t, days_left: daysBetween(today, t.due_date) }))
+    .filter(t => t.days_left >= 0 && t.days_left <= days)
+    .sort((a, b) => a.days_left - b.days_left || a.id - b.id);
   sendJson(res, 200, upcoming);
 }
 
-module.exports = { handleListTasks, handleGetTask, handleCreateTask, handleCompleteTask, getUpcomingTasks };
+module.exports = { handleListTasks, handleGetTask, handleCreateTask, handleCompleteTask, handleListUpcomingTasks };
